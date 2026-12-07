@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tyre axis system – interactive 3D</title>
+<style>
+  html,body{margin:0;background:#fff;color:#222;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:16px}
+  h1{font-size:18px;font-weight:600;margin:0 0 8px}
+  canvas{width:100%;display:block;touch-action:none;cursor:grab;background:#fff}
+  .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:20px;margin-top:8px;font-size:13px;color:#555}
+  .ctl label{display:flex;align-items:center;gap:8px;flex:1;min-width:220px}
+  .ctl input{flex:1}
+  .note{font-size:12px;color:#777;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Tyre axis system: forces Fx, Fy, Fz, moments Mx, My, Mz, camber γ and slip angle α</h1>
+<canvas id="cv"></canvas>
+<div class="ctl">
+  <label>Camber γ<input type="range" id="gam" min="0" max="25" value="10"><span id="gv" style="min-width:34px">10°</span></label>
+  <label>Slip α<input type="range" id="alp" min="0" max="25" value="12"><span id="av" style="min-width:34px">12°</span></label>
+</div>
+<div class="note">Drag on the drawing to rotate the view. The tyre profile and angle sizes are schematic, not to scale.</div>
+</div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=680,H=490,dpr=window.devicePixelRatio||1;
+cv.width=W*dpr;cv.height=H*dpr;cv.style.aspectRatio=W+'/'+H;
+const BLUE='#378ADD',AMB='#BA7517',GRY='#888780';
+let yaw=35*Math.PI/180,pitch=20*Math.PI/180,gam=10,alp=12;
+const OX=300,OY=300,S=66;
+const R0=0.95,rt=0.34,w=0.34,Rout=R0+rt;
+function proj(v){const u=-v[2],c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+const xp=v[0]*c-v[1]*s,yp=v[0]*s+v[1]*c;const up=u*cp+xp*sp,dep=xp*cp-u*sp;const k=1/(1+dep*0.035);
+return [OX+yp*S*k,OY-up*S*k,dep];}
+function dvec(){return [Math.cos(yaw)*Math.cos(pitch),-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch)];}
+function rotX(g,v){const c=Math.cos(g),s=Math.sin(g);return [v[0],v[1]*c-v[2]*s,v[1]*s+v[2]*c];}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const nrm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
+const spw=(x,p)=>Math.sign(x)*Math.pow(Math.abs(x),p);
+const L=nrm([-0.3,-0.45,-0.85]);
+function line(a,b,col,wd,dash){const p=proj(a),q=proj(b);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.strokeStyle=col;ctx.lineWidth=wd;ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([]);}
+function head(p,q,col){const a=Math.atan2(q[1]-p[1],q[0]-p[0]),n=10;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[0]-n*Math.cos(a-0.4),q[1]-n*Math.sin(a-0.4));ctx.lineTo(q[0]-n*Math.cos(a+0.4),q[1]-n*Math.sin(a+0.4));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+function arrow(a,b,col,wd){line(a,b,col,wd);head(proj(a),proj(b),col);}
+function poly(pts,fill,stroke,alpha){ctx.beginPath();pts.forEach((v,i)=>{const p=proj(v);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.closePath();ctx.globalAlpha=alpha==null?1:alpha;ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=0.5;ctx.stroke();}ctx.globalAlpha=1;}
+function arc(c,e1,e2,r,a0,a1,col){const pts=[];const n=28;for(let i=0;i<=n;i++){const t=a0+(a1-a0)*i/n;pts.push([c[0]+r*(Math.cos(t)*e1[0]+Math.sin(t)*e2[0]),c[1]+r*(Math.cos(t)*e1[1]+Math.sin(t)*e2[1]),c[2]+r*(Math.cos(t)*e1[2]+Math.sin(t)*e2[2])]);}
+ctx.beginPath();pts.forEach((v,i)=>{const p=proj(v);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.strokeStyle=col;ctx.lineWidth=2.2;ctx.stroke();head(proj(pts[n-2]),proj(pts[n]),col);}
+function lab(t,sub_,p,dx,dy,al){ctx.textAlign=al||'left';ctx.lineJoin='round';
+ctx.font='500 13px system-ui,sans-serif';ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.strokeText(t,p[0]+dx,p[1]+dy);ctx.fillText(t,p[0]+dx,p[1]+dy);
+if(sub_){ctx.font='12px system-ui,sans-serif';ctx.globalAlpha=0.75;ctx.strokeText(sub_,p[0]+dx,p[1]+dy+15);ctx.fillText(sub_,p[0]+dx,p[1]+dy+15);ctx.globalAlpha=1;}}
+function draw(){
+const tc='#222';
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+const g=gam*Math.PI/180,a=alp*Math.PI/180,d=dvec();
+poly([[-2.2,-2.6,0],[3.2,-2.6,0],[3.2,2.6,0],[-2.2,2.6,0]],GRY,null,0.10);
+for(let x=-2;x<=3;x++)line([x,-2.6,0],[x,2.6,0],GRY,0.5);
+for(let y=-2;y<=2;y++)line([-2.2,y,0],[3.2,y,0],GRY,0.5);
+const P=(th,ph)=>{const c=Math.cos(ph),s=Math.sin(ph),cp=spw(c,0.7),sp=spw(s,0.7),rho=R0+rt*cp;return rotX(g,[rho*Math.sin(th),w*sp,-Rout-rho*Math.cos(th)]);};
+const polys=[];const N=56,M=20;
+for(let i=0;i<N;i++){const t0=i/N*2*Math.PI,t1=(i+1)/N*2*Math.PI;
+for(let j=0;j<M;j++){const p0=j/M*2*Math.PI,p1=(j+1)/M*2*Math.PI;
+const q=[P(t0,p0),P(t1,p0),P(t1,p1),P(t0,p1)];
+let n=nrm(cross(sub(q[1],q[0]),sub(q[3],q[0])));
+const fc=[(q[0][0]+q[2][0])/2,(q[0][1]+q[2][1])/2,(q[0][2]+q[2][2])/2];
+const tm=(t0+t1)/2;const core=rotX(g,[R0*Math.sin(tm),0,-Rout-R0*Math.cos(tm)]);
+if(dot(n,sub(fc,core))<0)n=n.map(x=>-x);
+if(dot(n,d)>0)continue;
+const pm=(p0+p1)/2;const tread=Math.abs(Math.cos(pm))>0.72&&Math.cos(pm)>0;
+let lit=Math.max(0,dot(n,L))*0.75+0.25;let base=tread?(i%2?46:58):82;
+const v=Math.min(255,Math.round(base*(0.5+lit*1.1)+18));
+polys.push({pts:q,fill:`rgb(${v},${v},${v+3})`,st:`rgba(0,0,0,0.25)`,dep:dot(d,fc)});}}
+[-1,1].forEach(sg=>{const pts=[];for(let i=0;i<48;i++){const t=i/48*2*Math.PI;pts.push(rotX(g,[0.66*Math.sin(t),sg*w*0.55,-Rout-0.66*Math.cos(t)]));}
+const nn=rotX(g,[0,sg,0]);if(dot(nn,d)>0)return;const c=rotX(g,[0,sg*w*0.55,-Rout]);
+const lit=Math.max(0,dot(nn,L))*0.6+0.4,v=Math.round(150+60*lit);
+polys.push({pts,fill:`rgb(${v},${v},${v-4})`,st:'rgba(0,0,0,0.3)',dep:dot(d,c)-0.15});
+const hub=[];for(let i=0;i<20;i++){const t=i/20*2*Math.PI;hub.push(rotX(g,[0.16*Math.sin(t),sg*w*0.58,-Rout-0.16*Math.cos(t)]));}
+polys.push({pts:hub,fill:'rgb(95,94,90)',st:'rgba(0,0,0,0.3)',dep:dot(d,c)-0.25});
+for(let k=0;k<5;k++){const t=k/5*2*Math.PI+0.3;const sp=[rotX(g,[0.16*Math.sin(t),sg*w*0.58,-Rout-0.16*Math.cos(t)]),rotX(g,[0.6*Math.sin(t+0.12),sg*w*0.58,-Rout-0.6*Math.cos(t+0.12)]),rotX(g,[0.6*Math.sin(t-0.12),sg*w*0.58,-Rout-0.6*Math.cos(t-0.12)])];
+polys.push({pts:sp,fill:'rgb(120,119,114)',st:null,dep:dot(d,c)-0.2});}});
+polys.sort((x,y)=>y.dep-x.dep);polys.forEach(p=>poly(p.pts,p.fill,p.st));
+const ctop=rotX(g,[0,0,-3.3]);
+line([0,0,0],[0,0,-3.3],GRY,1.2,[5,4]);line([0,0,0],ctop,GRY,1.2,[5,4]);
+line([0,0,0],[-1.9,0,0],BLUE,1,[5,4]);line([0,0,0],[0,-1.9,0],BLUE,1,[5,4]);
+const arcR=1.9,wp=[];wp.push([0,0,0]);for(let i=0;i<=16;i++){const t=a*i/16;wp.push([arcR*Math.cos(t),arcR*Math.sin(t),0]);}poly(wp,GRY,null,0.35);
+const cp=[[0,0,0]];for(let i=0;i<=16;i++){const t=g*i/16;cp.push([0,2.3*Math.sin(t),-2.3*Math.cos(t)]);}poly(cp,GRY,null,0.35);
+arrow([0,0,0],[0,0,1.9],BLUE,2.8);arrow([0,0,0],[2.9,0,0],BLUE,2.8);arrow([0,0,0],[0,2.5,0],BLUE,2.8);
+arrow([0,0,0],[3.0*Math.cos(a),3.0*Math.sin(a),0],GRY,2.2);
+arc([0,0,-3.3],[1,0,0],[0,1,0],0.45,0.6,5.4,AMB);
+arc([-1.9,0,0],[0,1,0],[0,0,1],0.45,0.6,5.4,AMB);
+arc([0,-1.9,0],[1,0,0],[0,0,1],0.45,0.6,5.4,AMB);
+const ax=rotX(g,[0,w+0.12,-Rout]);arc(ax,rotX(g,[1,0,0]),rotX(g,[0,0,1]),0.52,0.8,5.6,AMB);
+ctx.beginPath();const o=proj([0,0,0]);ctx.arc(o[0],o[1],4,0,7);ctx.fillStyle=tc;ctx.fill();
+ctx.fillStyle=tc;
+lab('O',null,o,-14,16);
+lab('Fx · tractive force','(wheel heading)',proj([2.9,0,0]),8,-2);
+lab('Fy · lateral force',null,proj([0,2.5,0]),8,14);
+lab('Fz · normal force',null,proj([0,0,1.9]),0,18,'center');
+lab('Travel direction',null,proj([3.0*Math.cos(a),3.0*Math.sin(a),0]),8,18);
+lab('α · slip angle',null,proj([1.9*Math.cos(a/2)*1.05,1.9*Math.sin(a/2)*1.05,0]),6,22);
+lab('Mz · aligning torque',null,proj([0,0,-3.3]),38,-10);
+lab('Mx · overturning','moment',proj([-1.9,0,0]),-6,32,'right');
+lab('My · rolling resistance','moment',proj([0,-1.9,0]),-12,-18,'right');
+lab('γ · camber angle',null,proj([0,2.3*Math.sin(g/2)*1.0,-2.3*Math.cos(g/2)]),-70,-4,'right');
+lab('Wheel torque',null,proj(ax),24,-34);
+ctx.setLineDash([]);
+const ly=H-16;ctx.lineWidth=3;ctx.strokeStyle=BLUE;ctx.beginPath();ctx.moveTo(30,ly);ctx.lineTo(56,ly);ctx.stroke();
+ctx.fillStyle=tc;ctx.font='12px system-ui,sans-serif';ctx.textAlign='left';ctx.fillText('Forces',64,ly+4);
+ctx.strokeStyle=AMB;ctx.beginPath();ctx.arc(150,ly,7,0.6,5.4);ctx.stroke();ctx.fillText('Moments (about each axis)',164,ly+4);
+ctx.fillStyle=GRY;ctx.globalAlpha=0.5;ctx.fillRect(340,ly-6,22,12);ctx.globalAlpha=1;ctx.fillStyle=tc;ctx.fillText('Angles and ground plane',370,ly+4);
+}
+const sg=document.getElementById('gam'),sa=document.getElementById('alp');
+sg.oninput=()=>{gam=+sg.value;document.getElementById('gv').textContent=gam+'°';draw();};
+sa.oninput=()=>{alp=+sa.value;document.getElementById('av').textContent=alp+'°';draw();};
+let dn=false,lx=0,ly_=0;
+cv.addEventListener('pointerdown',e=>{dn=true;lx=e.clientX;ly_=e.clientY;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';});
+cv.addEventListener('pointerup',()=>{dn=false;cv.style.cursor='grab';});
+cv.addEventListener('pointermove',e=>{if(!dn)return;yaw+=(e.clientX-lx)*0.008;pitch=Math.max(0.05,Math.min(1.3,pitch+(e.clientY-ly_)*0.006));lx=e.clientX;ly_=e.clientY;draw();});
+draw();
+</script>
+</body>
+</html>
