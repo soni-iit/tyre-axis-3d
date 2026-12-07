@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Tyre Axis 3D: Interactive three-dimensional visualisation of tyre axis geometry"
+version: "1.0"
+doi: 10.5281/zenodo.24948807
+date-released: 2026-12-07
+license: CC-BY-4.0
+repository-code: "https://github.com/soni-iit/tyre-axis-3d"
+authors: [{family-names: Soni, given-names: Peeyush, orcid: "https://orcid.org/0000-0001-9533-6858", affiliation: "Indian Institute of Technology Kharagpur"}]
+keywords: [tyre mechanics, tractor design, 3D visualisation, farm machinery, interactive simulation]
